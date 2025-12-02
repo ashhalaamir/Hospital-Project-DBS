@@ -194,6 +194,37 @@ BEGIN
 END;
 /
 
+CREATE OR REPLACE TRIGGER validate_appointment_booking
+BEFORE INSERT ON appointments
+FOR EACH ROW
+DECLARE
+    scheduled_count NUMBER;
+    max_appointments NUMBER := 2;
+    max_booking_date DATE;
+BEGIN
+    -- Rule 1: Check booking date is within 7 days
+    max_booking_date := TRUNC(SYSDATE) + 7;
+    
+    IF :NEW.appointment_date > max_booking_date THEN
+        RAISE_APPLICATION_ERROR(-20002, 
+            'Appointments can only be booked within the next 7 days.');
+    END IF;
+    
+    -- Rule 2: Check maximum scheduled appointments
+    SELECT COUNT(*)
+    INTO scheduled_count
+    FROM appointments
+    WHERE patient_id = :NEW.patient_id
+    AND status = 'Scheduled'
+    AND appointment_id != NVL(:NEW.appointment_id, -1);
+    
+    IF scheduled_count >= max_appointments THEN
+        RAISE_APPLICATION_ERROR(-20003, 
+            'Maximum of ' || max_appointments || ' scheduled appointments allowed per patient.');
+    END IF;
+END;
+/
+
 -- ==========================================================
 -- STORED PROCEDURES
 -- ==========================================================
@@ -387,4 +418,5 @@ INSERT INTO appointments (appointment_id, patient_id, doctor_id, appointment_dat
 VALUES (100004, 10002, 104, DATE '2025-11-28', '03:00 PM', 'Knee pain evaluation', 'Scheduled');
 
 COMMIT;
+
 
